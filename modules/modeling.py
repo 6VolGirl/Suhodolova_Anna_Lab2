@@ -12,6 +12,7 @@ from sklearn.preprocessing import OneHotEncoder, PolynomialFeatures, StandardSca
 
 from modules.config import CAT_FEATURES, TARGET, RANDOM_STATE, AREA_COLS, POLY_COLS   # константы общие для всех ноутбуков и inference
 from modules.features import FeatureBuilder
+from modules.reduction import FeatureReducer
 
 
 
@@ -42,7 +43,7 @@ def _numeric_steps():
     return [("impute", SimpleImputer(strategy="median")), ("scale", StandardScaler())]
 
 
-def make_preprocessor(pca=None, poly=False, n_components=3):
+def make_preprocessor(pca=None, poly=False, n_components=3, min_frequency=None):
     """Кодирование и масштаб. pca: None | "area" (сжать 5 площадных признаков) | "all" (сжать все числа, 95 % дисперсии)."""
     if pca == "area":
         parts = [("area_pca", Pipeline(_numeric_steps() + [("pca", PCA(n_components=n_components, random_state=RANDOM_STATE))]), AREA_COLS),
@@ -53,14 +54,17 @@ def make_preprocessor(pca=None, poly=False, n_components=3):
         parts = [("num", Pipeline(_numeric_steps()), numeric_columns)]
     if poly:   # попарные произведения ключевых признаков
         parts.append(("poly", Pipeline(_numeric_steps() + [("poly", PolynomialFeatures(2, interaction_only=True, include_bias=False))]), POLY_COLS))
-    parts.append(("cat", OneHotEncoder(handle_unknown="ignore"), categorical_columns))
+    parts.append(("cat", OneHotEncoder(handle_unknown="ignore", min_frequency=min_frequency), categorical_columns))
     return ColumnTransformer(parts)
 
 
-def build_pipeline(regressor, groups=None, pca=None, poly=False, n_components=3, log=True):
+def build_pipeline(regressor, groups=None, pca=None, poly=False, n_components=3, log=True, reduce=None):
     """Pipeline: [FeatureBuilder] -> препроцессор -> регрессор (цель учится на log1p, прогноз возвращается в рублях)."""
+    reduce = reduce or {}
     steps = [("fe", FeatureBuilder(tuple(groups)))] if groups else []
-    steps.append(("prep", make_preprocessor(pca, poly, n_components)))
+    steps.append(("prep", make_preprocessor(pca, poly, n_components, min_frequency=reduce.get("min_frequency"))))
+    if reduce:
+        steps.append(("reduce", FeatureReducer(reduce.get("corr", 0.95), reduce.get("vif", 10.0))))
     if log:
         regressor = TransformedTargetRegressor(regressor=regressor, func=np.log1p, inverse_func=np.expm1)
     steps.append(("model", regressor))

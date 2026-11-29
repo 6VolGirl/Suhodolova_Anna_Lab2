@@ -80,5 +80,5 @@ class FeatureBuilder(BaseEstimator, TransformerMixin):
         return X
 
     def get_feature_names_out(self, input_features=None):
-        new = [c for g in self.groups for c in FEATURE_GROUPS[g]]
+        new = [c for g, cols in FEATURE_GROUPS.items() if g in self.groups for c in cols]  # порядок как в transform
         return np.array(list(self.feature_names_in_) + new, dtype=object)
