@@ -16,8 +16,8 @@ from modules.reduction import FeatureReducer
 
 
 
-def load_processed(processed_dir):
-    """Данные после ноутбука 01: обучение без блока high_rent, validation целиком и маска «без блока»."""
+def load_processed(processed_dir, include_block=False):
+    """Данные после ноутбука 01: обучение без или с блока high_rent(include_block), validation целиком и маска «без блока»."""
     read = lambda name: pd.read_csv(Path(processed_dir) / name, index_col="row_id", dtype={c: str for c in CAT_FEATURES})
     train, valid = read("train_filled.csv"), read("valid_filled.csv")
     train_flags, valid_flags = read("train_price_flags.csv"), read("valid_price_flags.csv")
@@ -25,7 +25,10 @@ def load_processed(processed_dir):
         train_flags["use_in_fit"] = 1 - train_flags["high_rent_flag"]
 
     feature_cols = [c for c in train.columns if c != TARGET]
-    fit_mask = train_flags["use_in_fit"] == 1
+    if include_block:     # обучение на всём train, включая high_rent
+        fit_mask = pd.Series(True, index=train.index)
+    else:                  # обучение без high_rent
+        fit_mask = train_flags["use_in_fit"] == 1
     clean_val = valid_flags["high_rent_flag"] == 0
     return (train.loc[fit_mask, feature_cols], train.loc[fit_mask, TARGET],
             valid[feature_cols], valid[TARGET], clean_val, valid_flags)
